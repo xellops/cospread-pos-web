@@ -1,6 +1,6 @@
 /*
  * App-shell service worker: lets the POS reload while offline.
- * - Build assets (/_next/static) are immutable: cache-first.
+ * - Next.js assets use the browser's HTTP cache online and Cache Storage offline.
  * - Page navigations: network-first, falling back to the cached page (or any cached shell).
  * - API calls are never cached here; offline data lives in IndexedDB (lib/db.ts).
  */
@@ -35,7 +35,27 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
-  if (url.pathname.startsWith("/_next/static/") || /\.(svg|png|ico|woff2?)$/.test(url.pathname)) {
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      fetch(request).then(
+        (res) => {
+          // Development and hot-reload chunks must not become offline assets.
+          if (res.ok && /\bimmutable\b/i.test(res.headers.get("Cache-Control") ?? "")) {
+            const copy = res.clone();
+            event.waitUntil(caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => {}));
+          }
+          return res;
+        },
+        async () => {
+          const cache = await caches.open(STATIC_CACHE);
+          return (await cache.match(request)) || Response.error();
+        },
+      ),
+    );
+    return;
+  }
+
+  if (/\.(svg|png|ico|woff2?)$/.test(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (hit) =>
