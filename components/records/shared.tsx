@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CloudUpload, Search } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CloudUpload, Search, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { discardUnsynced, retrySync } from "@/lib/actions";
@@ -8,7 +8,7 @@ import type { LocalInvoice, LocalOrder, SyncState } from "@/lib/db";
 import type { InvoiceStatus, OrderPaymentStatus, OrderStatus } from "@/lib/types";
 import { cn, formatMoney, humanize } from "@/lib/utils";
 import { usePos } from "../pos-context";
-import { Badge, Button, Input, type BadgeTone } from "../ui";
+import { Badge, Button, Input, ScrollableFilters, type BadgeTone } from "../ui";
 
 const ORDER_STATUS_TONE: Record<OrderStatus, BadgeTone> = {
   PENDING: "warning",
@@ -69,12 +69,12 @@ export function SyncProblem({ kind, record }: { kind: "order" | "invoice"; recor
   if (record.syncState !== "failed") return null;
   const neverSynced = !record.serverId;
   return (
-    <div className="space-y-3 rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3">
-      <div className="flex gap-2 text-sm text-destructive">
+    <div role="status" className="space-y-3 rounded-xl border border-destructive/30 bg-destructive-soft px-4 py-3">
+      <div className="flex gap-2 text-xs text-destructive">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <div>
           <p className="font-medium">CoSpread rejected this {neverSynced ? kind : "change"}</p>
-          {record.syncError && <p className="mt-0.5 text-xs">{record.syncError}</p>}
+          {record.syncError && <p className="mt-0.5 text-xs wrap-anywhere">{record.syncError}</p>}
         </div>
       </div>
       <div className="flex gap-2">
@@ -102,38 +102,41 @@ export function SyncProblem({ kind, record }: { kind: "order" | "invoice"; recor
 }
 
 export function ListToolbar({
+  title,
+  count,
   query,
   onQuery,
   placeholder,
   filters,
+  scrollableFilterSelection,
 }: {
+  title: string;
+  count: number | undefined;
   query: string;
   onQuery: (q: string) => void;
   placeholder: string;
   filters: ReactNode;
+  scrollableFilterSelection: string;
 }) {
   return (
-    <div className="space-y-3 border-b bg-surface px-3 py-3 sm:px-5">
+    <div className="shrink-0 space-y-3 border-b bg-surface px-4 py-4 sm:px-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h1 className="text-sm font-semibold tracking-tight">{title}</h1>
+        {count !== undefined && <span className="text-meta text-muted-foreground tabular-nums">{count} {count === 1 ? "result" : "results"}</span>}
+      </div>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder} className="pl-9" />
+        <Input value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder} aria-label={`Search ${title.toLowerCase()}`} className="pr-10 pl-9" />
+        {query && (
+          <button type="button" onClick={() => onQuery("")} aria-label="Clear search" className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1.5 text-muted-foreground hover:bg-background">
+            <X className="size-4" />
+          </button>
+        )}
       </div>
-      <div className="scrollbar-hide -mx-1 flex gap-1.5 overflow-x-auto px-1">{filters}</div>
+      <ScrollableFilters label="Record filters" selection={scrollableFilterSelection}>
+        {filters}
+      </ScrollableFilters>
     </div>
-  );
-}
-
-export function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "h-7 shrink-0 rounded-full border px-3 text-xs font-medium text-subtle-foreground",
-        active && "border-brand bg-brand-soft text-brand",
-      )}
-    >
-      {children}
-    </button>
   );
 }
 
@@ -149,20 +152,20 @@ export function MasterDetail({
 }) {
   return (
     <div className="flex h-full min-h-0">
-      <div className={cn("min-w-0 flex-1 flex-col lg:flex lg:max-w-xl lg:border-r", detail ? "hidden" : "flex")}>{list}</div>
-      <div className={cn("min-w-0 flex-1 flex-col bg-surface", detail ? "flex" : "hidden lg:flex")}>
+      <div className={cn("min-w-0 flex-1 flex-col bg-surface lg:flex lg:w-[clamp(22rem,41%,33rem)] lg:flex-none lg:border-r", detail ? "hidden" : "flex")}>{list}</div>
+      <div className={cn("min-w-0 flex-1 flex-col bg-background", detail ? "flex" : "hidden lg:flex")}>
         {detail ? (
           <>
             <button
               onClick={onCloseDetail}
-              className="flex items-center gap-1 border-b px-4 py-3 text-sm font-medium text-brand lg:hidden"
+              className="flex items-center gap-1 border-b px-4 py-3 text-xs font-medium text-brand lg:hidden"
             >
               <ArrowLeft className="size-4" /> Back
             </button>
             <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">{detail}</div>
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">Select a record to see its details</div>
+          <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Select a record to see its details</div>
         )}
       </div>
     </div>
@@ -172,14 +175,16 @@ export function MasterDetail({
 export function ItemsTable({
   items,
   currency,
+  className,
 }: {
   items: { description: string; price: number; quantity: number }[];
   currency?: string;
+  className?: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border">
-      <table className="w-full text-sm">
-        <thead className="bg-background text-xs text-muted-foreground">
+    <div className={cn("overflow-x-auto rounded-xl border bg-surface", className)}>
+      <table className="w-full text-xs">
+        <thead className="bg-background text-meta text-muted-foreground">
           <tr>
             <th className="px-3 py-2 text-left font-medium">Item</th>
             <th className="px-3 py-2 text-right font-medium">Qty</th>
@@ -190,11 +195,11 @@ export function ItemsTable({
           {items.map((it, i) => (
             <tr key={i}>
               <td className="px-3 py-2.5">
-                <p className="font-medium">{it.description}</p>
-                <p className="text-xs text-muted-foreground">{formatMoney(it.price, currency)} each</p>
+                <p className="font-medium wrap-anywhere">{it.description}</p>
+                <p className="text-meta text-muted-foreground">{formatMoney(it.price, currency)} each</p>
               </td>
-              <td className="px-3 py-2.5 text-right tabular-nums">{it.quantity}</td>
-              <td className="px-3 py-2.5 text-right font-medium tabular-nums">{formatMoney(it.price * it.quantity, currency)}</td>
+              <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">{it.quantity}</td>
+              <td className="px-3 py-2.5 text-right font-medium whitespace-nowrap tabular-nums">{formatMoney(it.price * it.quantity, currency)}</td>
             </tr>
           ))}
         </tbody>

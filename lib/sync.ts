@@ -190,18 +190,37 @@ function sameOrder(remote: ApiOrder, input: CreateOrderInput, notBefore: number)
 }
 
 async function settle(db: PosDb, entry: OutboxEntry, apply: () => Promise<void>) {
-  await apply();
-  await db.outbox.delete(entry.seq!);
   const table = entry.type === "createOrder" || entry.type === "orderStatus" ? db.orders : db.invoices;
-  const record = await table.get(entry.localId);
-  if (record) {
-    const pendingOps = Math.max(0, record.pendingOps - 1);
-    await table.update(entry.localId, {
-      pendingOps,
-      syncState: pendingOps > 0 ? "pending" : "synced",
-      syncError: null,
-    });
+  await db.transaction("rw", db.outbox, table, async () => {
+    await apply();
+    await db.outbox.delete(entry.seq!);
+    const record = await table.get(entry.localId);
+    if (record) {
+      const pendingOps = Math.max(0, record.pendingOps - 1);
+      await table.update(entry.localId, {
+        pendingOps,
+        syncState: pendingOps > 0 ? "pending" : "synced",
+        syncError: null,
+      });
+    }
+  });
+}
+
+async function putOrderSnapshot(db: PosDb, entry: OutboxEntry, remote: ApiOrder) {
+  const local = await db.orders.get(entry.localId);
+  if (!local) return;
+  const order = orderFromApi(remote, local);
+  if (local.pendingOps > 1) {
+    const remaining = await db.outbox.where("localId").equals(entry.localId).toArray();
+    for (const next of remaining) {
+      if (next.seq === entry.seq || next.type !== "orderStatus" || next.status !== "queued") continue;
+      if (next.payload.action === "paid") order.paymentStatus = local.paymentStatus;
+      if (next.payload.initial && remote.status !== "DELIVERED" && remote.status !== "CANCELLED") {
+        order.status = local.status;
+      }
+    }
   }
+  await db.orders.put(order);
 }
 
 async function process(db: PosDb, entry: OutboxEntry) {
@@ -216,10 +235,7 @@ async function process(db: PosDb, entry: OutboxEntry) {
       }
       created ??= await endpoints.createOrder(entry.payload);
       const full = created.items ? created : await endpoints.fetchOrder(created.id).catch(() => created!);
-      await settle(db, entry, async () => {
-        const local = await db.orders.get(entry.localId);
-        if (local) await db.orders.put({ ...orderFromApi(full, local), pendingOps: local.pendingOps });
-      });
+      await settle(db, entry, () => putOrderSnapshot(db, entry, full));
       return;
     }
     case "createInvoice": {
@@ -234,11 +250,18 @@ async function process(db: PosDb, entry: OutboxEntry) {
     case "orderStatus": {
       const local = await db.orders.get(entry.localId);
       if (!local?.serverId) throw new BlockedError();
+      if (entry.payload.initial) {
+        // Business settings can deliver an order automatically when payment is recorded.
+        const remote = await endpoints.fetchOrder(local.serverId);
+        if (remote.status === "DELIVERED") {
+          await settle(db, entry, () => putOrderSnapshot(db, entry, remote));
+          return;
+        }
+      }
       await endpoints.updateOrderStatus(local.serverId, entry.payload.action, entry.payload.note);
       const fresh = await endpoints.fetchOrder(local.serverId).catch(() => null);
       await settle(db, entry, async () => {
-        const current = await db.orders.get(entry.localId);
-        if (fresh && current) await db.orders.put({ ...orderFromApi(fresh, current), pendingOps: current.pendingOps });
+        if (fresh) await putOrderSnapshot(db, entry, fresh);
       });
       return;
     }
@@ -268,7 +291,8 @@ async function markFailed(db: PosDb, entry: OutboxEntry, message: string) {
 /** Pushes queued entries in order. Returns false if it stopped because the API is unreachable. */
 async function push(db: PosDb): Promise<boolean> {
   const queued = await db.outbox.where("status").equals("queued").sortBy("seq");
-  const blocked = new Set<string>();
+  const failed = await db.outbox.where("status").equals("failed").toArray();
+  const blocked = new Set(failed.map((entry) => entry.localId));
 
   for (const entry of queued) {
     // Keep per-record ordering: once one entry for a record can't go, later ones wait too.

@@ -2,6 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import {
+  ChevronDown,
   CloudOff,
   FileText,
   LogOut,
@@ -21,6 +22,8 @@ import { updateSession } from "@/lib/session";
 import { syncNow, useSyncStatus } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { usePos } from "./pos-context";
+import { InvoiceCreationFeedback } from "./records/invoice-creation-feedback";
+import { ThemePicker } from "./theme";
 import { Button, Logo, Modal } from "./ui";
 
 const NAV = [
@@ -51,7 +54,7 @@ function SyncIndicator() {
     label = pending ? `Offline · ${pending} waiting` : "Offline";
     tone = "text-warning";
   } else if (status.syncing) {
-    icon = <RefreshCw className="animate-spin text-brand" />;
+    icon = <RefreshCw className="motion-safe:animate-spin text-brand" />;
     label = pending ? `Syncing ${pending}…` : "Syncing…";
   } else if (failed) {
     icon = <AlertTriangle className="text-destructive" />;
@@ -65,9 +68,10 @@ function SyncIndicator() {
   return (
     <button
       onClick={() => void syncNow()}
+      aria-label={`${label}. Sync now`}
       title={status.lastError ?? "Sync now"}
       className={cn(
-        "inline-flex h-9 items-center gap-2 rounded-lg border bg-surface px-3 text-xs font-medium [&_svg]:size-4",
+        "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border bg-surface px-3 text-xs font-semibold transition-colors hover:bg-background [&_svg]:size-4",
         tone,
       )}
     >
@@ -80,31 +84,43 @@ function SyncIndicator() {
 function LocationPicker() {
   const { db, session } = usePos();
   const locations = useLiveQuery(() => db.locations.toArray(), [db], []);
-  const active = locations.find((l) => l.id === session.activeLocationId);
-  const pinned = Boolean(session.assignedLocationId);
+  const assignedId = session.assignedLocationId;
+  const assigned = locations.find((location) => location.id === assignedId);
+  const options = assignedId ? locations.filter((location) => location.id === assignedId) : locations;
 
-  if (!locations.length && !active) return null;
+  if (!options.length) return null;
 
   return (
-    <label
-      className="inline-flex h-9 max-w-[14rem] items-center gap-1.5 rounded-lg border bg-surface px-2.5 text-xs font-medium text-subtle-foreground"
-      title={pinned ? "You're assigned to this location" : "Location for new orders"}
+    <div
+      className="relative inline-flex min-w-0 shrink-0 sm:max-w-48"
+      title={assigned ? "You're assigned to this location" : "Location for new orders"}
     >
-      <MapPin className="size-4 shrink-0 text-muted-foreground" />
+      <MapPin aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 size-4 -translate-1/2 text-muted-foreground sm:left-2.5 sm:translate-x-0" />
       <select
-        value={session.activeLocationId ?? ""}
-        disabled={pinned}
-        onChange={(e) => updateSession({ activeLocationId: e.target.value || null })}
-        className="min-w-0 flex-1 truncate bg-transparent outline-none disabled:opacity-100"
+        aria-label={assigned ? "Assigned sale location" : "Sale location"}
+        value={assignedId ?? session.activeLocationId ?? ""}
+        onChange={(e) => {
+          if (!assignedId) updateSession({ activeLocationId: e.target.value || null });
+        }}
+        className={cn(
+          "with-chevron location-select h-8 w-8 min-w-0 cursor-pointer truncate rounded-md border bg-surface text-xs font-medium text-transparent hover:bg-background focus:border-brand focus:bg-brand-soft focus-visible:-outline-offset-2 focus:hover:bg-brand-soft sm:w-auto sm:max-w-full sm:pr-8 sm:pl-8 sm:text-subtle-foreground sm:focus:text-brand",
+          assigned && "sm:hidden",
+        )}
       >
-        {!session.activeLocationId && <option value="">Default location</option>}
-        {locations.map((l) => (
+        {options.map((l) => (
           <option key={l.id} value={l.id}>
             {l.name}
           </option>
         ))}
       </select>
-    </label>
+      {assigned ? (
+        <span className="hidden h-8 min-w-0 truncate rounded-md border bg-surface pr-2.5 pl-8 text-xs leading-[30px] font-medium text-subtle-foreground sm:block">
+          {assigned.name}
+        </span>
+      ) : (
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute top-1/2 right-2.5 hidden size-3.5 -translate-y-1/2 text-muted-foreground sm:block" />
+      )}
+    </div>
   );
 }
 
@@ -124,7 +140,8 @@ function UserMenu() {
     <>
       <button
         onClick={() => setConfirming(true)}
-        className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand"
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand hover:bg-brand/15"
+        aria-label="Account settings"
         title={`${session.user.firstName} ${session.user.lastName} · ${session.user.email}`}
       >
         {initials || "?"}
@@ -132,6 +149,7 @@ function UserMenu() {
       <Modal
         open={confirming}
         onClose={() => setConfirming(false)}
+        aria-label="Account and sign out"
         title={`${session.user.firstName} ${session.user.lastName}`}
         description={`${session.user.email} · ${session.businessName}`}
         footer={
@@ -146,12 +164,12 @@ function UserMenu() {
         }
       >
         {pending > 0 ? (
-          <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+          <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">
             {pending} change{pending === 1 ? "" : "s"} haven&apos;t synced yet. They stay on this device and will sync the
             next time anyone signs in to {session.businessName} here.
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">Everything on this device is synced.</p>
+          <p className="text-xs text-muted-foreground">Everything on this device is synced.</p>
         )}
       </Modal>
     </>
@@ -216,7 +234,7 @@ function ReauthPrompt() {
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
           placeholder="Password"
-          className="h-10 w-full rounded-lg border px-3 text-sm outline-none focus:border-brand"
+          className="h-8 w-full rounded-lg border px-3 text-xs outline-none focus:border-brand"
         />
       </form>
     </Modal>
@@ -229,24 +247,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-dvh flex-col md:flex-row">
-      <nav className="order-last flex shrink-0 border-t bg-surface md:order-first md:w-20 md:flex-col md:border-t-0 md:border-r">
-        <div className="hidden h-16 items-center justify-center md:flex">
-          <Logo className="h-5" />
+      <nav aria-label="Point of sale" className="pos-nav order-last flex shrink-0 gap-1 bg-rail px-2 pt-2 md:order-first md:w-24 md:flex-col md:gap-2 md:px-3 md:pt-0">
+        <div className="hidden h-[4.5rem] items-center justify-center md:flex">
+          <Logo className="h-5 brightness-0 invert" />
         </div>
         {NAV.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href);
+          const active = pathname === href;
           return (
             <Link
               key={href}
               href={href}
+              aria-current={active ? "page" : undefined}
               className={cn(
-                "flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium text-muted-foreground md:flex-none md:py-4",
-                active && "text-brand",
+                "flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-md text-xs font-medium text-rail-muted transition-colors hover:bg-rail-active hover:text-white focus-visible:outline-white md:min-h-16 md:flex-none",
+                active && "bg-rail-active text-white",
               )}
             >
-              <span className={cn("flex size-9 items-center justify-center rounded-xl", active && "bg-brand-soft")}>
-                <Icon className="size-5" />
-              </span>
+              <Icon aria-hidden="true" className="size-[18px]" />
               {label}
             </Link>
           );
@@ -254,21 +271,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-2 border-b bg-surface px-3 sm:px-5">
+        <header className="flex shrink-0 items-center gap-2 border-b bg-surface px-4 py-2.5 sm:h-[4.5rem] sm:gap-3 sm:px-6">
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{session.businessName}</p>
-            <p className="truncate text-xs text-muted-foreground">
-              {session.user.firstName} {session.user.lastName}
-            </p>
+            <p className="truncate text-sm font-semibold" title={session.businessName}>{session.businessName}</p>
           </div>
           <LocationPicker />
           <SyncIndicator />
+          <ThemePicker />
           <UserMenu />
         </header>
         <main className="min-h-0 flex-1">{children}</main>
       </div>
 
       <ReauthPrompt />
+      <InvoiceCreationFeedback />
     </div>
   );
 }

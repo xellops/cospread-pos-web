@@ -113,7 +113,7 @@ export interface LocalInvoice extends SyncedRecord {
 export type OutboxEntry =
   | OutboxBase<"createOrder", CreateOrderInput>
   | OutboxBase<"createInvoice", CreateInvoiceInput>
-  | OutboxBase<"orderStatus", { action: OrderStatusAction; note?: string }>
+  | OutboxBase<"orderStatus", { action: OrderStatusAction; note?: string; initial?: boolean }>
   | OutboxBase<"invoiceStatus", { status: "PAID" | "CANCELLED" }>;
 
 interface OutboxBase<T extends string, P> {

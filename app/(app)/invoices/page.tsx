@@ -7,13 +7,12 @@ import { usePos } from "@/components/pos-context";
 import { InvoiceDetail } from "@/components/records/invoice-detail";
 import {
   displayReference,
-  FilterChip,
   InvoiceStatusBadge,
   ListToolbar,
   MasterDetail,
   SyncBadge,
 } from "@/components/records/shared";
-import { Badge, EmptyState, Spinner } from "@/components/ui";
+import { Badge, EmptyState, FilterChip, Spinner } from "@/components/ui";
 import type { InvoiceStatus } from "@/lib/types";
 import { cn, formatDateTime, formatMoney, humanize } from "@/lib/utils";
 
@@ -58,25 +57,31 @@ export default function InvoicesPage() {
   }, [invoices, filter, query, hereOnly, session.activeLocationId, now]);
 
   const current = invoices?.find((i) => i.localId === selected) ?? null;
+  const orderedFilters = filter === "ALL"
+    ? FILTERS
+    : (["ALL", filter, ...FILTERS.filter((option) => option !== "ALL" && option !== filter)] as const);
 
   const list = (
     <>
       <ListToolbar
+        title="Invoices"
+        count={invoices ? visible.length : undefined}
         query={query}
         onQuery={setQuery}
         placeholder="Search reference or customer"
+        scrollableFilterSelection={filter}
         filters={
           <>
+            {orderedFilters.map((f) => (
+              <FilterChip key={f} active={filter === f} onClick={() => setFilter(f)}>
+                {f === "ALL" ? "All" : f === "UNSYNCED" ? "Not synced" : humanize(f)}
+              </FilterChip>
+            ))}
             {session.activeLocationId && !session.assignedLocationId && (
               <FilterChip active={hereOnly} onClick={() => setHereOnly((v) => !v)}>
                 {hereOnly ? `At ${locationName(session.activeLocationId) ?? "this location"}` : "All locations"}
               </FilterChip>
             )}
-            {FILTERS.map((f) => (
-              <FilterChip key={f} active={filter === f} onClick={() => setFilter(f)}>
-                {f === "ALL" ? "All" : f === "UNSYNCED" ? "Not synced" : humanize(f)}
-              </FilterChip>
-            ))}
           </>
         }
       />
@@ -97,25 +102,27 @@ export default function InvoicesPage() {
               <li key={i.localId}>
                 <button
                   onClick={() => setSelected(i.localId)}
+                  aria-pressed={selected === i.localId}
                   className={cn(
-                    "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface sm:px-5",
-                    selected === i.localId && "bg-brand-soft/60 hover:bg-brand-soft/60",
+                    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors hover:bg-background focus-visible:-outline-offset-2 sm:px-6",
+                    selected === i.localId && "bg-brand-soft hover:bg-brand-soft",
                   )}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold">{displayReference(i)}</span>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 text-xs font-semibold wrap-anywhere">{displayReference(i)}</span>
                       <SyncBadge state={i.syncState} />
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="text-meta text-muted-foreground wrap-anywhere">
                       {i.recipientFirstName} {i.recipientLastName} · {formatDateTime(i.createdAt)}
                     </p>
                     <div className="flex gap-1">
+                    
                       <InvoiceStatusBadge status={i.status} />
                       {isOverdue(i, now) && <Badge tone="danger">Overdue</Badge>}
                     </div>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">{formatMoney(i.total, session.currencyCode)}</span>
+                  <span className="max-w-[36vw] text-right text-xs font-semibold wrap-anywhere tabular-nums">{formatMoney(i.total, session.currencyCode)}</span>
                 </button>
               </li>
             ))}

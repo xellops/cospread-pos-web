@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import { usePos } from "@/components/pos-context";
 import {
   displayReference,
-  FilterChip,
   ListToolbar,
   MasterDetail,
   OrderStatusBadge,
@@ -14,12 +13,13 @@ import {
   SyncBadge,
 } from "@/components/records/shared";
 import { OrderDetail } from "@/components/records/order-detail";
-import { EmptyState, Spinner } from "@/components/ui";
+import { EmptyState, FilterChip, Spinner } from "@/components/ui";
 import type { OrderStatus } from "@/lib/types";
 import { cn, formatDateTime, formatMoney, humanize } from "@/lib/utils";
 
-const STATUS_FILTERS: (OrderStatus | "ALL" | "UNSYNCED")[] = [
-  "ALL",
+type StatusFilter = OrderStatus | "ALL" | "UNSYNCED";
+
+const STATUS_FILTERS: Exclude<StatusFilter, "ALL">[] = [
   "UNSYNCED",
   "PENDING",
   "CONFIRMED",
@@ -33,7 +33,7 @@ const STATUS_FILTERS: (OrderStatus | "ALL" | "UNSYNCED")[] = [
 export default function OrdersPage() {
   const { db, session } = usePos();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<(typeof STATUS_FILTERS)[number]>("ALL");
+  const [status, setStatus] = useState<StatusFilter>("ALL");
   const [hereOnly, setHereOnly] = useState(Boolean(session.activeLocationId));
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -62,25 +62,44 @@ export default function OrdersPage() {
   }, [orders, status, query, hereOnly, session.activeLocationId]);
 
   const current = orders?.find((o) => o.localId === selected) ?? null;
+  const statusFilters: StatusFilter[] = status === "ALL"
+    ? ["ALL", ...STATUS_FILTERS]
+    : ["ALL", status, ...STATUS_FILTERS.filter((filter) => filter !== status)];
 
   const list = (
     <>
       <ListToolbar
+        title="Orders"
+        count={orders ? visible.length : undefined}
         query={query}
         onQuery={setQuery}
         placeholder="Search reference or customer"
+        scrollableFilterSelection={status}
         filters={
           <>
-            {session.activeLocationId && !session.assignedLocationId && (
-              <FilterChip active={hereOnly} onClick={() => setHereOnly((v) => !v)}>
-                {hereOnly ? `At ${locationName(session.activeLocationId) ?? "this location"}` : "All locations"}
-              </FilterChip>
-            )}
-            {STATUS_FILTERS.map((s) => (
-              <FilterChip key={s} active={status === s} onClick={() => setStatus(s)}>
-                {s === "ALL" ? "All" : s === "UNSYNCED" ? "Not synced" : humanize(s)}
+            {statusFilters.map((filter) => (
+              <FilterChip
+                key={filter}
+                active={status === filter}
+                onClick={() => setStatus(filter)}
+              >
+                {filter === "ALL"
+                  ? "All"
+                  : filter === "UNSYNCED"
+                    ? "Not synced"
+                    : humanize(filter)}
               </FilterChip>
             ))}
+            {session.activeLocationId && !session.assignedLocationId && (
+              <FilterChip
+                active={hereOnly}
+                onClick={() => setHereOnly((v) => !v)}
+              >
+                {hereOnly
+                  ? `At ${locationName(session.activeLocationId) ?? "this location"}`
+                  : "All locations"}
+              </FilterChip>
+            )}
           </>
         }
       />
@@ -93,7 +112,11 @@ export default function OrdersPage() {
           <EmptyState
             icon={<ReceiptText />}
             title={orders.length ? "No orders match" : "No orders yet"}
-            description={orders.length ? "Try a different filter." : "Orders you create, and recent orders from CoSpread, show up here."}
+            description={
+              orders.length
+                ? "Try a different filter."
+                : "Orders you create, and recent orders from CoSpread, show up here."
+            }
           />
         ) : (
           <ul className="divide-y">
@@ -101,25 +124,46 @@ export default function OrdersPage() {
               <li key={o.localId}>
                 <button
                   onClick={() => setSelected(o.localId)}
+                  aria-pressed={selected === o.localId}
                   className={cn(
-                    "flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface sm:px-5",
-                    selected === o.localId && "bg-brand-soft/60 hover:bg-brand-soft/60",
+                    "grid w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-left transition-colors hover:bg-background focus-visible:-outline-offset-2 sm:px-6",
+                    selected === o.localId &&
+                      "bg-brand-soft hover:bg-brand-soft",
                   )}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold">{displayReference(o)}</span>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="min-w-0 text-xs font-semibold wrap-anywhere">
+                        {displayReference(o)}
+                      </span>
                       <SyncBadge state={o.syncState} />
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {o.recipientFirstName} {o.recipientLastName} · {formatDateTime(o.createdAt)}
+                    <p className="text-meta text-muted-foreground wrap-anywhere">
+                      {o.recipientFirstName} {o.recipientLastName} ·{" "}
+                      {formatDateTime(o.createdAt)}
                     </p>
-                    <div className="flex flex-wrap gap-1">
-                      <OrderStatusBadge status={o.status} />
-                      <PaymentBadge status={o.paymentStatus} />
-                    </div>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums">{formatMoney(o.total, session.currencyCode)}</span>
+                  <span className="flex max-w-[36vw] flex-col items-end gap-1 text-right">
+                    <span className="text-xs font-semibold wrap-anywhere tabular-nums">
+                      {formatMoney(o.total, session.currencyCode)}
+                    </span>
+                    <PaymentBadge status={o.paymentStatus} />
+                  </span>
+
+                  <div className="flex flex-wrap justify-between gap-1 mt-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      Order status <OrderStatusBadge status={o.status} />
+                    </span>
+                  </div>
+
+                  {/* <span className="col-span-2 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
+                    <span className="inline-flex items-center gap-1.5">
+                      Order status <OrderStatusBadge status={o.status} />
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      Payment <PaymentBadge status={o.paymentStatus} />
+                    </span>
+                  </span> */}
                 </button>
               </li>
             ))}

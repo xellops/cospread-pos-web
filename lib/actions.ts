@@ -2,6 +2,7 @@
 
 import type { Cart, CartCustomer, CartLine, LocalInvoice, LocalOrder, OutboxEntry, PosDb } from "./db";
 import { setMeta } from "./db";
+import { invoiceConfirmationKey } from "./invoices";
 import type { Session } from "./session";
 import { syncNow } from "./sync";
 import type {
@@ -120,10 +121,33 @@ export interface CheckoutDetails {
   note?: string;
   deliveryAddress?: string;
   deliveryFee?: number;
+  initialStatus?: CheckoutOrderStatus;
+  paid?: boolean;
+}
+
+const CHECKOUT_STATUS_ACTIONS = {
+  PENDING: null,
+  CONFIRMED: "confirm",
+  PROCESSING: "process",
+  READY: "ready",
+  DISPATCHED: "dispatch",
+  DELIVERED: "deliver",
+} as const satisfies Record<Exclude<OrderStatus, "CANCELLED">, OrderStatusAction | null>;
+
+export type CheckoutOrderStatus = keyof typeof CHECKOUT_STATUS_ACTIONS;
+
+export function checkoutOrderStatuses(type: OrderType): CheckoutOrderStatus[] {
+  return ["PENDING", "CONFIRMED", "PROCESSING", "READY", type === "DELIVERY" ? "DISPATCHED" : "DELIVERED"];
 }
 
 export async function placeOrder(db: PosDb, session: Session, cart: Cart, details: CheckoutDetails) {
-  const now = new Date().toISOString();
+  const createdAt = Date.now();
+  const now = new Date(createdAt).toISOString();
+  const status = details.initialStatus ?? "PENDING";
+  if (!checkoutOrderStatuses(details.type).includes(status)) {
+    throw new Error("Choose a status that matches the fulfilment method.");
+  }
+  const statusAction = CHECKOUT_STATUS_ACTIONS[status];
   const deliveryFee = details.type === "DELIVERY" ? details.deliveryFee || 0 : 0;
   const payload: CreateOrderInput = {
     recipient: recipientOf(details.customer),
@@ -142,11 +166,11 @@ export async function placeOrder(db: PosDb, session: Session, cart: Cart, detail
     serverId: null,
     syncState: "pending",
     syncError: null,
-    pendingOps: 1,
+    pendingOps: 1 + Number(Boolean(details.paid)) + Number(Boolean(statusAction)),
     createdBy: session.user.email,
     reference: null,
-    status: "PENDING",
-    paymentStatus: "UNPAID",
+    status,
+    paymentStatus: details.paid ? "PAID" : "UNPAID",
     type: details.type,
     recipientFirstName: details.customer.firstName,
     recipientLastName: details.customer.lastName,
@@ -162,20 +186,24 @@ export async function placeOrder(db: PosDb, session: Session, cart: Cart, detail
     createdAt: now,
     updatedAt: now,
   };
-  const entry: OutboxEntry = {
-    type: "createOrder",
+  const queue = {
     localId: order.localId,
-    payload,
     attempts: 0,
     lastError: null,
-    status: "queued",
-    createdAt: Date.now(),
+    status: "queued" as const,
+    createdAt,
   };
+  const entries: OutboxEntry[] = [{ ...queue, type: "createOrder", payload }];
+  // A delivered order is locked by the API, so record payment before fulfilment.
+  if (details.paid) entries.push({ ...queue, type: "orderStatus", payload: { action: "paid" } });
+  if (statusAction) entries.push({ ...queue, type: "orderStatus", payload: { action: statusAction, initial: true } });
+
   await db.transaction("rw", db.orders, db.outbox, db.carts, db.meta, async () => {
+    if (!(await db.carts.get(cart.id))) throw new Error("This cart has already been closed.");
     await db.orders.add(order);
-    await db.outbox.add(entry);
+    await db.outbox.bulkAdd(entries);
+    await closeCart(db, cart.id);
   });
-  await closeCart(db, cart.id);
   void syncNow({ pull: false });
   return order;
 }
@@ -186,9 +214,12 @@ export async function createInvoice(
   cart: Cart,
   details: { customer: CartCustomer; dueDate?: string },
 ) {
+  if (!details.customer.email?.trim() && !details.customer.phone?.trim()) {
+    throw new Error("Enter an email address or phone number for the invoice.");
+  }
   const now = new Date().toISOString();
   const payload: CreateInvoiceInput = {
-    recipient: recipientOf(details.customer),
+    recipient: recipientOf({ ...details.customer, phone: details.customer.phone?.replace(/[\s-]/g, "") }),
     items: itemsOf(cart),
     ...(details.dueDate ? { dueDate: new Date(details.dueDate).toISOString() } : {}),
     ...(session.activeLocationId ? { businessLocationId: session.activeLocationId } : {}),
@@ -204,8 +235,8 @@ export async function createInvoice(
     status: "PENDING",
     recipientFirstName: details.customer.firstName,
     recipientLastName: details.customer.lastName,
-    recipientEmail: details.customer.email || null,
-    recipientPhone: details.customer.phone || null,
+    recipientEmail: details.customer.email?.trim() || null,
+    recipientPhone: details.customer.phone?.trim() || null,
     businessLocationId: session.activeLocationId,
     dueDate: payload.dueDate ?? null,
     paidAt: null,
@@ -214,7 +245,8 @@ export async function createInvoice(
     createdAt: now,
     updatedAt: now,
   };
-  await db.transaction("rw", db.invoices, db.outbox, async () => {
+  await db.transaction("rw", db.invoices, db.outbox, db.carts, db.meta, async () => {
+    if (!(await db.carts.get(cart.id))) throw new Error("This cart has already been closed.");
     await db.invoices.add(invoice);
     await db.outbox.add({
       type: "createInvoice",
@@ -225,8 +257,9 @@ export async function createInvoice(
       status: "queued",
       createdAt: Date.now(),
     });
+    await setMeta(db, invoiceConfirmationKey(invoice.localId), "show");
+    await closeCart(db, cart.id);
   });
-  await closeCart(db, cart.id);
   void syncNow({ pull: false });
   return invoice;
 }
@@ -333,13 +366,15 @@ export async function retrySync(db: PosDb, kind: "order" | "invoice", localId: s
  */
 export async function discardUnsynced(db: PosDb, kind: "order" | "invoice", localId: string) {
   const table = kind === "order" ? db.orders : db.invoices;
-  await db.transaction("rw", db.outbox, table, async () => {
+  await db.transaction("rw", db.outbox, table, db.meta, async () => {
     const entries = await db.outbox.where("localId").equals(localId).toArray();
     await db.outbox.bulkDelete(entries.map((e) => e.seq!));
     const record = await table.get(localId);
     if (!record) return;
-    if (!record.serverId) await table.delete(localId);
-    else await table.update(localId, { pendingOps: 0, syncState: "synced", syncError: null });
+    if (!record.serverId) {
+      await table.delete(localId);
+      if (kind === "invoice") await db.meta.delete(invoiceConfirmationKey(localId));
+    } else await table.update(localId, { pendingOps: 0, syncState: "synced", syncError: null });
   });
   void syncNow();
 }

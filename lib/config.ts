@@ -12,6 +12,10 @@ export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(
 /** Prefix for file keys (product images). Mirrors the dashboard's VITE_PUBLIC_FILE_BASE_URL. */
 export const FILE_BASE_URL = process.env.NEXT_PUBLIC_FILE_BASE_URL || "";
 
+/** Same hosted payment app used by the dashboard and invoice emails. */
+export const PAYMENT_BASE_URL = process.env.NEXT_PUBLIC_PAYMENT_BASE_URL?.trim()
+  || (process.env.NODE_ENV === "development" ? "http://localhost:5174" : "");
+
 /** Currency used for display. The API stores plain decimal amounts. */
 export const CURRENCY = process.env.NEXT_PUBLIC_CURRENCY || "NGN";
 

@@ -70,7 +70,7 @@ export function CartTabs({ carts, activeId }: { carts: Cart[]; activeId: string 
                 <span
                   className={cn(
                     "rounded-full px-1.5 text-[10px] leading-4 tabular-nums",
-                    active ? "bg-brand text-white" : "bg-border text-subtle-foreground",
+                    active ? "bg-brand-action text-white" : "bg-border text-subtle-foreground",
                   )}
                 >
                   {count}

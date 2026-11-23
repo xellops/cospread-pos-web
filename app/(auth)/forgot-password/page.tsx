@@ -68,8 +68,8 @@ export default function ForgotPasswordPage() {
 
       {step === "request" && (
         <>
-          <h1 className="mb-1 text-xl font-semibold">Forgot password</h1>
-          <p className="mb-6 text-sm text-muted-foreground">
+          <h1 className="mb-1 text-sm font-semibold">Forgot password</h1>
+          <p className="mb-6 text-xs text-muted-foreground">
             Enter your CoSpread email. If it has an account, we&apos;ll send a 6-digit reset code.
           </p>
           <form onSubmit={onRequest} className="space-y-4">
@@ -85,8 +85,8 @@ export default function ForgotPasswordPage() {
 
       {step === "reset" && (
         <>
-          <h1 className="mb-1 text-xl font-semibold">Reset password</h1>
-          <p className="mb-6 text-sm text-muted-foreground">
+          <h1 className="mb-1 text-sm font-semibold">Reset password</h1>
+          <p className="mb-6 text-xs text-muted-foreground">
             We sent a code to <span className="font-medium text-foreground">{email}</span>.
           </p>
           <form onSubmit={onReset} className="space-y-4">
@@ -130,11 +130,11 @@ export default function ForgotPasswordPage() {
       {step === "done" && (
         <div className="space-y-4 text-center">
           <CheckCircle2 className="mx-auto size-10 text-success" />
-          <h1 className="text-xl font-semibold">Password updated</h1>
-          <p className="text-sm text-muted-foreground">You can now sign in with your new password.</p>
+          <h1 className="text-sm font-semibold">Password updated</h1>
+          <p className="text-xs text-muted-foreground">You can now sign in with your new password.</p>
           <Link
             href="/login"
-            className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand text-sm font-medium text-white hover:bg-brand/90"
+            className="inline-flex h-12 w-full items-center justify-center rounded-lg bg-brand-action text-xs font-medium text-white hover:bg-brand-action/90"
           >
             Go to sign in
           </Link>

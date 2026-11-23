@@ -24,19 +24,23 @@ export function CartPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-surface">
+      <div className="flex items-center gap-2 border-b px-4 py-4">
+        <ShoppingBag aria-hidden="true" className="size-[18px] text-brand" />
+        <h2 className="text-section font-semibold tracking-tight">Current sale</h2>
+      </div>
       <CartTabs carts={carts} activeId={cart?.id} />
 
       {!cart || cart.lines.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center">
+        <div className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto">
           <EmptyState
             icon={<ShoppingBag />}
             title="Cart is empty"
-            description="Tap a product to add it. Open another tab to serve the next customer at the same time."
+            description="Select a product to start this sale."
           />
         </div>
       ) : (
         <>
-          <div className="flex items-center justify-between px-4 pt-3 pb-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
             <span>
               {units} item{units === 1 ? "" : "s"}
               {cart.customer && (
@@ -48,7 +52,7 @@ export function CartPanel({
             </span>
             <button
               onClick={() => window.confirm("Remove all items from this cart?") && clearCart(db, cart.id)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-1 hover:bg-background hover:text-destructive"
+              className="inline-flex items-center gap-1 min-h-8 rounded-md px-2 hover:bg-background hover:text-destructive"
             >
               <Trash2 className="size-3.5" /> Clear
             </button>
@@ -66,14 +70,14 @@ export function CartPanel({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{line.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="truncate text-xs font-medium">{line.name}</p>
+                  <p className="truncate text-meta text-muted-foreground">
                     {[line.variantLabel, formatMoney(line.unitPrice, currency)].filter(Boolean).join(" · ")}
                   </p>
-                  <div className="mt-2 flex items-center justify-between">
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center rounded-lg border">
                       <button
-                        className="flex size-7 items-center justify-center text-muted-foreground hover:text-foreground"
+                        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-brand-soft hover:text-brand"
                         onClick={() => setLineQuantity(db, cart.id, line.variantId, line.quantity - 1)}
                         aria-label={line.quantity === 1 ? "Remove" : "Decrease"}
                       >
@@ -86,18 +90,18 @@ export function CartPanel({
                           const q = parseInt(e.target.value.replace(/\D/g, ""), 10);
                           if (!Number.isNaN(q)) void setLineQuantity(db, cart.id, line.variantId, q);
                         }}
-                        className="w-9 bg-transparent text-center text-sm font-semibold tabular-nums outline-none"
-                        aria-label="Quantity"
+                        className="w-8 bg-transparent text-center text-xs font-semibold tabular-nums"
+                        aria-label={`Quantity for ${line.name}`}
                       />
                       <button
-                        className="flex size-7 items-center justify-center text-muted-foreground hover:text-foreground"
+                        className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-brand-soft hover:text-brand"
                         onClick={() => setLineQuantity(db, cart.id, line.variantId, line.quantity + 1)}
                         aria-label="Increase"
                       >
                         <Plus className="size-3.5" />
                       </button>
                     </div>
-                    <span className="text-sm font-semibold tabular-nums">
+                    <span className="text-xs font-semibold tabular-nums">
                       {formatMoney(line.unitPrice * line.quantity, currency)}
                     </span>
                   </div>
@@ -106,17 +110,17 @@ export function CartPanel({
             ))}
           </ul>
 
-          <div className="space-y-3 border-t px-4 py-4">
+          <div className="space-y-3 border-t bg-background px-4 py-4">
             <div className="flex items-baseline justify-between">
-              <span className="text-sm text-muted-foreground">Subtotal</span>
-              <span className="text-lg font-semibold tabular-nums">{formatMoney(subtotal, currency)}</span>
+              <span className="text-xs text-muted-foreground">Subtotal</span>
+              <span className="text-sm font-semibold tabular-nums">{formatMoney(subtotal, currency)}</span>
             </div>
             <div className="grid grid-cols-[auto_1fr] gap-2">
               <Button variant="secondary" size="lg" onClick={() => onCheckout("invoice")} title="Create an invoice for this cart">
                 <FileText /> Invoice
               </Button>
               <Button size="lg" onClick={() => onCheckout("order")}>
-                Checkout · {formatMoney(subtotal, currency)}
+                Checkout
               </Button>
             </div>
           </div>

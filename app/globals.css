@@ -1,24 +1,66 @@
 @import "tailwindcss";
 
-/* Brand tokens follow the CoSpread business dashboard (../cospread-business-dashboard/src/index.css). */
+/* CoSpread workspace palette */
 :root {
-  --background: #f5f5f5;
+  color-scheme: light;
+  --rail: #2350e6;
+  --rail-active: #4169f1;
+  --rail-muted: #bbc9e3;
+  --dialog-backdrop: color-mix(in srgb, var(--rail) 55%, transparent);
+  --dialog-footer: var(--background);
+  --background: #f2f5fa;
   --surface: #ffffff;
-  --foreground: #141414;
-  --muted-foreground: #767676;
-  --subtle-foreground: #484848;
-  --border: #e5e5e5;
-  --brand: oklch(42.039% 0.17589 265.297);
-  --brand-soft: #eff3ff;
-  --success: #16a34a;
-  --success-soft: #dcfce7;
-  --warning: #b54708;
-  --warning-soft: #fffbeb;
-  --destructive: oklch(57.707% 0.21516 27.312);
-  --destructive-soft: #fef2f2;
+  --foreground: #17233a;
+  --muted-foreground: #526078;
+  --subtle-foreground: #35435b;
+  --border: #d8e0ee;
+  --brand: #2350E6;
+  --brand-action: var(--brand);
+  --brand-soft: #eaf0ff;
+  --success: #176044;
+  --success-soft: #e7f5ed;
+  --warning: #8c480b;
+  --warning-soft: #fff2dc;
+  --destructive: #a91f2e;
+  --destructive-action: var(--destructive);
+  --destructive-soft: #fff0f0;
+  --selection: #d4e0ff;
+  --scrollbar: #b5c2d8;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --rail: #2350e6;
+  --rail-active: #4169f1;
+  --rail-muted: #bbc9e3;
+  --dialog-backdrop: rgb(0 0 0 / 72%);
+  --dialog-footer: var(--surface);
+  --background: #000000;
+  --surface: #171717;
+  --foreground: #f5f5f5;
+  --muted-foreground: #a3a3a3;
+  --subtle-foreground: #d4d4d4;
+  --border: #363636;
+  --brand: #a4baff;
+  --brand-action: #345cd3;
+  --brand-soft: #263754;
+  --success: #8ddab4;
+  --success-soft: #1b3a32;
+  --warning: #ffd092;
+  --warning-soft: #423021;
+  --destructive: #ffadb7;
+  --destructive-action: #a83044;
+  --destructive-soft: #432734;
+  --selection: #344d7d;
+  --scrollbar: #737373;
 }
 
 @theme inline {
+  --color-rail: var(--rail);
+  --color-rail-active: var(--rail-active);
+  --color-rail-muted: var(--rail-muted);
+  --color-dialog-backdrop: var(--dialog-backdrop);
+  --color-dialog-footer: var(--dialog-footer);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-foreground: var(--foreground);
@@ -26,14 +68,20 @@
   --color-subtle-foreground: var(--subtle-foreground);
   --color-border: var(--border);
   --color-brand: var(--brand);
+  --color-brand-action: var(--brand-action);
   --color-brand-soft: var(--brand-soft);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --color-destructive: var(--destructive);
+  --color-destructive-action: var(--destructive-action);
   --color-destructive-soft: var(--destructive-soft);
   --font-sans: var(--font-poppins);
+  --text-section: 0.8125rem;
+  --text-section--line-height: 1.125rem;
+  --text-meta: 0.6875rem;
+  --text-meta--line-height: 1rem;
 }
 
 @layer base {
@@ -45,7 +93,18 @@
     height: 100%;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-xs text-foreground antialiased;
+  }
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--selection);
+    color: var(--foreground);
+  }
+  input, textarea {
+    caret-color: var(--brand);
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -55,6 +114,7 @@
 
 .scrollbar-thin {
   scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
 }
 
 .scrollbar-hide {
@@ -62,4 +122,68 @@
 }
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
+}
+
+.pos-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    transition-duration: 0s !important;
+  }
+}
+
+select.with-chevron {
+  appearance: none;
+  align-items: center;
+  white-space: nowrap;
+}
+
+select option {
+  background-color: var(--surface);
+  color: var(--brand);
+}
+
+@supports (appearance: base-select) {
+  select,
+  select.with-chevron,
+  select::picker(select) {
+    appearance: base-select;
+  }
+
+  select.location-select::picker(select) {
+    min-inline-size: min(12rem, calc(100vw - 2rem));
+  }
+
+  select.theme-select::picker(select) {
+    min-inline-size: 7rem;
+  }
+
+  select.with-chevron::picker-icon {
+    display: none;
+  }
+
+  select::picker(select) {
+    background-color: var(--surface);
+    color: var(--brand);
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    padding: 0.25rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  }
+
+  select option {
+    border-radius: 0.375rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  select option:is(:hover, :focus-visible, :checked) {
+    background-color: var(--brand-soft);
+  }
+
+  select option:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: -2px;
+  }
 }

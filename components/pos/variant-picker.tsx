@@ -36,7 +36,7 @@ export function VariantPicker({
             <Button variant="ghost" size="icon" onClick={() => setQuantity((q) => Math.max(1, q - 1))} aria-label="Decrease">
               <Minus />
             </Button>
-            <span className="w-8 text-center text-sm font-semibold tabular-nums">{quantity}</span>
+            <span className="w-8 text-center text-xs font-semibold tabular-nums">{quantity}</span>
             <Button variant="ghost" size="icon" onClick={() => setQuantity((q) => q + 1)} aria-label="Increase">
               <Plus />
             </Button>
@@ -62,7 +62,7 @@ export function VariantPicker({
               )}
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{variantLabel(v) ?? `Option ${i + 1}`}</p>
+                <p className="text-xs font-medium">{variantLabel(v) ?? `Option ${i + 1}`}</p>
                 <div className="mt-1 flex gap-1">
                   {v.isDefault && <Badge tone="brand">Default</Badge>}
                   {stock !== null && (
@@ -70,7 +70,7 @@ export function VariantPicker({
                   )}
                 </div>
               </div>
-              <span className="text-sm font-semibold">{formatMoney(v.price, session.currencyCode)}</span>
+              <span className="text-xs font-semibold">{formatMoney(v.price, session.currencyCode)}</span>
             </button>
           );
         })}
