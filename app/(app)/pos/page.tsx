@@ -2,7 +2,7 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { ShoppingCart } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Catalog } from "@/components/pos/catalog";
 import { CartPanel } from "@/components/pos/cart-panel";
@@ -13,7 +13,19 @@ import { ACTIVE_CART_KEY, addToCart, createCart } from "@/lib/actions";
 import { getMeta, type CachedProduct } from "@/lib/db";
 import { productImage, sortedVariants, variantLabel } from "@/lib/products";
 import type { ProductVariant } from "@/lib/types";
-import { cn, formatMoney, lineTotal } from "@/lib/utils";
+import { formatMoney, lineTotal } from "@/lib/utils";
+
+const mobileCartQuery = "(width < 64rem)";
+
+function subscribeToMobileCart(listener: () => void) {
+  const media = window.matchMedia(mobileCartQuery);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+function isMobileCart() {
+  return window.matchMedia(mobileCartQuery).matches;
+}
 
 export default function PosPage() {
   const { db, session } = usePos();
@@ -22,15 +34,17 @@ export default function PosPage() {
   const [picking, setPicking] = useState<CachedProduct | null>(null);
   const [checkout, setCheckout] = useState<"order" | "invoice" | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const mobile = useSyncExternalStore(subscribeToMobileCart, isMobileCart, () => false);
 
   const cartTrigger = useRef<HTMLButtonElement>(null);
   const backToCatalog = useRef<HTMLButtonElement>(null);
   const restoreCartTrigger = useRef(false);
 
   useLayoutEffect(() => {
-    if (cartOpen) backToCatalog.current?.focus();
-    else if (restoreCartTrigger.current) cartTrigger.current?.focus();
-  }, [cartOpen]);
+    if (!mobile) return;
+    if (cartOpen) backToCatalog.current?.focus({ preventScroll: true });
+    else if (restoreCartTrigger.current) cartTrigger.current?.focus({ preventScroll: true });
+  }, [cartOpen, mobile]);
 
   const cart = carts?.find((c) => c.id === activeId) ?? carts?.[0];
 
@@ -72,17 +86,23 @@ export default function PosPage() {
   const units = cart?.lines.reduce((n, l) => n + l.quantity, 0) ?? 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col lg:flex-row">
-      <div className={cn("min-h-0 min-w-0 flex-1 lg:block", cartOpen && "hidden")}>
+    <div className="relative flex h-full min-h-0 flex-col max-lg:overflow-clip lg:flex-row">
+      <div className="min-h-0 min-w-0 flex-1" inert={mobile && cartOpen}>
         <Catalog onPick={pick} />
       </div>
 
       <aside
+        id="sale-cart"
         aria-label="Sale cart"
-        className={cn(
-          "min-h-0 min-w-0 flex-1 flex-col bg-surface lg:w-[clamp(20rem,31%,26rem)] lg:flex-none lg:border-l",
-          cartOpen ? "flex" : "hidden lg:flex",
-        )}
+        data-open={cartOpen}
+        inert={mobile && !cartOpen}
+        onKeyDown={(event) => {
+          if (mobile && event.key === "Escape" && !(event.target instanceof HTMLInputElement)) {
+            event.preventDefault();
+            setCartOpen(false);
+          }
+        }}
+        className="pos-cart-drawer flex min-h-0 min-w-0 flex-col bg-surface max-lg:absolute max-lg:inset-0 max-lg:z-10 lg:w-[clamp(20rem,31%,26rem)] lg:flex-none lg:border-l"
       >
         <div className="flex items-center justify-end border-b px-4 py-2 lg:hidden">
           <button ref={backToCatalog} onClick={() => setCartOpen(false)} className="min-h-10 rounded-md px-2 text-xs font-medium text-brand hover:bg-brand-soft">
@@ -96,11 +116,14 @@ export default function PosPage() {
 
       <button
         ref={cartTrigger}
+        aria-controls="sale-cart"
+        aria-expanded={cartOpen}
         onClick={() => {
           restoreCartTrigger.current = true;
           setCartOpen(true);
         }}
-        className={cn("m-2 min-h-11 shrink-0 items-center justify-between gap-2 rounded-lg bg-brand-action px-4 py-2 text-xs font-semibold text-white tabular-nums lg:hidden", cartOpen ? "hidden" : "flex")}
+        inert={cartOpen}
+        className="m-2 flex min-h-11 shrink-0 items-center justify-between gap-2 rounded-lg bg-brand-action px-4 py-2 text-xs font-semibold text-white tabular-nums lg:hidden"
       >
         <span className="flex items-center gap-2">
           <ShoppingCart className="size-4" />

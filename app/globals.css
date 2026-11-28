@@ -128,9 +128,35 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+@media (width < 64rem) {
+  .pos-cart-drawer {
+    --cart-motion-duration: calc(var(--default-transition-duration, 150ms) * 0.8);
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(100%);
+    transition:
+      transform var(--cart-motion-duration) var(--default-transition-timing-function, ease),
+      visibility 0s linear var(--cart-motion-duration);
+  }
+
+  .pos-cart-drawer[data-open="true"] {
+    --cart-motion-duration: var(--default-transition-duration, 150ms);
+    visibility: visible;
+    pointer-events: auto;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     transition-duration: 0s !important;
+  }
+
+  .pos-cart-drawer,
+  .pos-cart-drawer[data-open="true"] {
+    transform: none;
+    transition: none;
   }
 }
 
